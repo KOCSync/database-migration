@@ -4,7 +4,7 @@
 #   scripts/new-changeset.sh <database> create-table <table>
 #   scripts/new-changeset.sh <database> add-column   <table> <column> <type>
 #
-# <database> = name trong databases.yaml của repo database-config (vd: business).
+# <database> = name trong postgres/databases.yaml của repo terraform-platform (vd: business).
 set -eu
 
 usage() { sed -n '4,5p' "$0" | sed 's/^# *//'; exit 1; }
