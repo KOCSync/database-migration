@@ -1,0 +1,69 @@
+# PR + main: lint changelog → chạy image thật với Postgres tạm, 2 lần liên tiếp
+# (lần 2 phải không lỗi và không đổi gì = precondition hoạt động đúng).
+# main: build image → ghi migrationVersion vào application-workload → ArgoCD chạy Job.
+
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint changelog
+        run: |
+          pip install -q pyyaml
+          python scripts/lint.py
+
+      - name: Build image
+        run: docker build -t database-migration:test .
+
+      - name: Create test databases
+        run: |
+          mkdir -p secrets
+          for dir in changelog/*/; do
+            name=$(basename "$dir")
+            echo "pw-$name" > "secrets/$name"
+            docker run --rm --network host -e PGPASSWORD=postgres postgres:17-alpine \
+              psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
+              -c "CREATE ROLE ${name}_ci LOGIN PASSWORD 'pw-$name'" \
+              -c "CREATE DATABASE ${name}_ci OWNER ${name}_ci"
+          done
+
+      - name: Migrate (run twice)
+        run: |
+          for i in 1 2; do
+            echo "::group::run $i"
+            docker run --rm --network host -e ENV=ci -e PGHOST=localhost \
+              -v "$PWD/secrets:/secrets/db-passwords:ro" \
+              database-migration:test
+            echo "::endgroup::"
+          done
+
+  deploy:
+    if: github.event_name == 'push'
+    needs: test
+    uses: VodyaSimp/application-workload/.github/workflows/build-and-deploy.yml@main
+    permissions:
+      contents: read
+      packages: write
+    with:
+      service: database-migration
+      values_file: env/dev/_database.yaml
+      version_key: .migrationVersion
+    secrets:
+      WORKLOAD_DEPLOY_KEY: ${{ secrets.WORKLOAD_DEPLOY_KEY }}

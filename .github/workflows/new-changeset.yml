@@ -1,0 +1,55 @@
+# Sinh changeset từ GitHub UI: Actions → new-changeset → Run workflow.
+# Tạo branch changeset/<...> chứa file mới; sửa cột cho đúng rồi mở PR vào main.
+
+name: new-changeset
+
+on:
+  workflow_dispatch:
+    inputs:
+      database:
+        description: Tên database (name trong databases.yaml, vd business)
+        required: true
+      kind:
+        description: Loại thay đổi
+        type: choice
+        options: [create-table, add-column]
+      table:
+        description: Tên table
+        required: true
+      column:
+        description: Tên cột (chỉ cho add-column)
+      column_type:
+        description: Kiểu cột (chỉ cho add-column, vd varchar(255))
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      DB: ${{ inputs.database }}
+      KIND: ${{ inputs.kind }}
+      TABLE: ${{ inputs.table }}
+      COLUMN: ${{ inputs.column }}
+      COLUMN_TYPE: ${{ inputs.column_type }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate
+        run: |
+          git config user.name "${{ github.actor }}"
+          git config user.email "${{ github.actor }}@users.noreply.github.com"
+          if [ "$KIND" = add-column ]; then
+            sh scripts/new-changeset.sh "$DB" "$KIND" "$TABLE" "$COLUMN" "$COLUMN_TYPE"
+          else
+            sh scripts/new-changeset.sh "$DB" "$KIND" "$TABLE"
+          fi
+
+      - name: Push branch
+        run: |
+          branch="changeset/$DB-$KIND-$TABLE${COLUMN:+-$COLUMN}-$(date -u +%Y%m%d%H%M%S)"
+          git checkout -b "$branch"
+          git add changelog
+          git commit -m "changeset($DB): $KIND $TABLE${COLUMN:+.$COLUMN}"
+          git push origin "$branch"
+          echo "### Mở PR: https://github.com/${{ github.repository }}/compare/$branch?expand=1" >> "$GITHUB_STEP_SUMMARY"
