@@ -1,48 +1,59 @@
-"""Kiểm tra changelog (Liquibase formatted SQL) trước khi merge.
+"""Kiểm tra changelog (Liquibase XML, SQL thuần trong <sql>) trước khi merge.
 
-- Mỗi changelog/<db>/ phải có db.changelog-master.yaml.
-- Mỗi file changes/*.sql bắt đầu bằng  --liquibase formatted sql.
-- Mỗi changeset: có  --changeset <author>:<id>, id không trùng trong cùng 1 database.
-- Mỗi changeset BẮT BUỘC có  --rollback  (repo này là nguồn migration chạy trên server).
-- CREATE TABLE / ALTER TABLE ... ADD COLUMN phải có precondition kiểm tra tồn tại
-  (--precondition-sql-check ... nhắc tới tên bảng/cột) + --preconditions onFail:MARK_RAN,
+- Mỗi changelog/<db>/ phải có db.changelog-master.xml.
+- Mỗi file changes/*.xml parse được, có ít nhất 1 <changeSet id author>, id không trùng trong 1 database.
+- Mỗi <changeSet> BẮT BUỘC có <rollback> không rỗng (repo này là nguồn migration chạy trên server).
+- SQL có CREATE TABLE x        → <preConditions onFail="MARK_RAN"><not><tableExists tableName="x"/>
+  SQL có ALTER TABLE x ADD c   → <preConditions onFail="MARK_RAN"><not><columnExists tableName="x" columnName="c"/>
   để chạy lại (hoặc chạy trùng với bản local trong service) không lỗi.
 """
 
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path("changelog")
-HEADER = "--liquibase formatted sql"
-CHANGESET = re.compile(r"^--changeset\s+([^:\s]+):(\S+)", re.M)
+NS = {"lb": "http://www.liquibase.org/xml/ns/dbchangelog"}
 CREATE_TABLE = re.compile(r"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([\w.]+)", re.I)
 ADD_COLUMN = re.compile(r"\bALTER\s+TABLE\s+([\w.]+)\s+ADD\s+(?:COLUMN\s+)?(?!CONSTRAINT\b)(\w+)", re.I)
 errors: list[str] = []
 
 
-def check_changeset(path, author, cs_id, body, seen_ids):
-    where = f"{path} (changeset {cs_id})"
+def text_of(elements):
+    return "\n".join("".join(e.itertext()) for e in elements)
+
+
+def check_changeset(path, cs, seen_ids):
+    cs_id, author = cs.get("id"), cs.get("author")
+    where = f"{path} (changeSet {cs_id})"
+    if not cs_id or not author:
+        errors.append(f"{where}: thiếu id hoặc author")
     if cs_id in seen_ids:
         errors.append(f"{where}: id trùng với {seen_ids[cs_id]}")
     seen_ids[cs_id] = path
 
-    lines = body.splitlines()
-    sql = "\n".join(l for l in lines if not l.lstrip().startswith("--"))
-    checks = " ".join(l for l in lines if l.startswith("--precondition-sql-check")).lower()
-    has_mark_ran = any(l.startswith("--preconditions") and "onfail:mark_ran" in l.lower() for l in lines)
+    rollback = cs.find("lb:rollback", NS)
+    if rollback is None or (not text_of([rollback]).strip() and len(rollback) == 0):
+        errors.append(f"{where}: thiếu <rollback>")
 
-    if not any(l.startswith("--rollback") for l in lines):
-        errors.append(f"{where}: thiếu --rollback")
+    pre = cs.find("lb:preConditions", NS)
+    mark_ran = pre is not None and pre.get("onFail") == "MARK_RAN"
+    not_tables = {e.get("tableName", "").lower() for e in cs.findall("lb:preConditions/lb:not/lb:tableExists", NS)}
+    not_columns = {(e.get("tableName", "").lower(), e.get("columnName", "").lower())
+                   for e in cs.findall("lb:preConditions/lb:not/lb:columnExists", NS)}
 
-    targets = [(t, None) for t in CREATE_TABLE.findall(sql)] + ADD_COLUMN.findall(sql)
-    for table, column in targets:
+    sql = re.sub(r"--[^\n]*", "", text_of(cs.findall("lb:sql", NS)))
+    for table in CREATE_TABLE.findall(sql):
         name = table.split(".")[-1].lower()
-        what = f"{name}.{column}" if column else name
-        if not has_mark_ran:
-            errors.append(f"{where}: {what} thiếu --preconditions onFail:MARK_RAN")
-        if f"'{name}'" not in checks or (column and f"'{column.lower()}'" not in checks):
-            errors.append(f"{where}: {what} thiếu --precondition-sql-check kiểm tra tồn tại")
+        if not mark_ran or name not in not_tables:
+            errors.append(f'{where}: CREATE TABLE {name} thiếu <preConditions onFail="MARK_RAN">'
+                          f'<not><tableExists tableName="{name}"/>')
+    for table, column in ADD_COLUMN.findall(sql):
+        key = (table.split(".")[-1].lower(), column.lower())
+        if not mark_ran or key not in not_columns:
+            errors.append(f'{where}: ADD COLUMN {key[0]}.{key[1]} thiếu <preConditions onFail="MARK_RAN">'
+                          f'<not><columnExists .../>')
 
 
 def main():
@@ -52,22 +63,23 @@ def main():
         errors.append("changelog/ chưa có database nào")
 
     for db in dbs:
-        if not (db / "db.changelog-master.yaml").is_file():
-            errors.append(f"{db}: thiếu db.changelog-master.yaml")
+        if not (db / "db.changelog-master.xml").is_file():
+            errors.append(f"{db}: thiếu db.changelog-master.xml")
         seen_ids: dict[str, Path] = {}
         for path in sorted((db / "changes").glob("*")):
-            if path.suffix != ".sql":
-                errors.append(f"{path}: chỉ dùng file .sql (Liquibase formatted SQL)")
+            if path.suffix != ".xml":
+                errors.append(f"{path}: chỉ dùng file .xml (Liquibase XML changelog)")
                 continue
-            text = path.read_text(encoding="utf-8")
-            if not text.lstrip().startswith(HEADER):
-                errors.append(f"{path}: dòng đầu phải là '{HEADER}'")
-            marks = list(CHANGESET.finditer(text))
-            if not marks:
-                errors.append(f"{path}: không có --changeset nào")
-            for i, m in enumerate(marks):
-                end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
-                check_changeset(path, m.group(1), m.group(2), text[m.start():end], seen_ids)
+            try:
+                root = ET.parse(path).getroot()
+            except ET.ParseError as e:
+                errors.append(f"{path}: XML lỗi — {e}")
+                continue
+            changesets = root.findall("lb:changeSet", NS)
+            if not changesets:
+                errors.append(f"{path}: không có <changeSet> nào (thiếu namespace dbchangelog?)")
+            for cs in changesets:
+                check_changeset(path, cs, seen_ids)
 
     for e in errors:
         print(f"::error::{e}")

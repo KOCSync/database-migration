@@ -19,7 +19,7 @@ for dir in */; do
   echo "===== $db: liquibase $COMMAND"
   liquibase \
     --search-path=/liquibase/changelog \
-    --changelog-file="$name/db.changelog-master.yaml" \
+    --changelog-file="$name/db.changelog-master.xml" \
     --url="jdbc:postgresql://$PGHOST:$PGPORT/$db" \
     --username="$db" \
     --password="$(cat "$SECRETS_DIR/$name")" \
