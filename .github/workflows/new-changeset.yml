@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       database:
-        description: Tên database (name trong terraform-platform/postgres/databases.yaml, vd business)
+        description: Tên database (name trong terraform-platform/postgres/databases.yaml, vd campaign)
         required: true
       kind:
         description: Loại thay đổi

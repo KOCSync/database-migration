@@ -1,10 +1,11 @@
 #!/bin/sh
-# Sinh file changeset mới, đã kèm sẵn precondition kiểm tra tồn tại.
+# Sinh file changeset SQL mới (Liquibase formatted SQL), kèm sẵn precondition + rollback.
 #
 #   scripts/new-changeset.sh <database> create-table <table>
 #   scripts/new-changeset.sh <database> add-column   <table> <column> <type>
 #
-# <database> = name trong postgres/databases.yaml của repo terraform-platform (vd: business).
+# <database> = name trong postgres/databases.yaml của repo terraform-platform (vd: campaign).
+# Sửa phần SQL cho đúng, nhưng giữ --precondition và --rollback (scripts/lint.py bắt buộc).
 set -eu
 
 usage() { sed -n '4,5p' "$0" | sed 's/^# *//'; exit 1; }
@@ -28,62 +29,42 @@ fi
 
 case "$kind" in
   create-table)
-    cat > "$dir/changes/$id.yaml" <<EOF
-databaseChangeLog:
-  - changeSet:
-      id: $id
-      author: $author
-      preConditions:
-        - onFail: MARK_RAN
-        - not:
-            - tableExists:
-                tableName: $table
-      changes:
-        - createTable:
-            tableName: $table
-            columns:
-              - column:
-                  name: id
-                  type: bigint
-                  autoIncrement: true
-                  constraints:
-                    primaryKey: true
-                    nullable: false
-              - column:
-                  name: created_at
-                  type: timestamptz
-                  defaultValueComputed: now()
-                  constraints:
-                    nullable: false
+    file="$dir/changes/$id.sql"
+    cat > "$file" <<EOF
+--liquibase formatted sql
+
+--changeset $author:$id
+--comment: TODO mô tả bảng $table
+--preconditions onFail:MARK_RAN
+--precondition-sql-check expectedResult:0 SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = '$table'
+CREATE TABLE $table (
+    id          uuid        NOT NULL,
+    -- TODO cột nghiệp vụ
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    created_by  uuid,
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    updated_by  uuid,
+    CONSTRAINT pk_$table PRIMARY KEY (id)
+);
+--rollback DROP TABLE $table;
 EOF
     ;;
   add-column)
     [ $# -eq 5 ] || usage
     column=$4 type=$5
-    cat > "$dir/changes/$id-$column.yaml" <<EOF
-databaseChangeLog:
-  - changeSet:
-      id: $id-$column
-      author: $author
-      preConditions:
-        - onFail: MARK_RAN
-        - tableExists:
-            tableName: $table
-        - not:
-            - columnExists:
-                tableName: $table
-                columnName: $column
-      changes:
-        - addColumn:
-            tableName: $table
-            columns:
-              - column:
-                  name: $column
-                  type: $type
-EOF
     id="$id-$column"
+    file="$dir/changes/$id.sql"
+    cat > "$file" <<EOF
+--liquibase formatted sql
+
+--changeset $author:$id
+--preconditions onFail:MARK_RAN
+--precondition-sql-check expectedResult:0 SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = '$table' AND column_name = '$column'
+ALTER TABLE $table ADD COLUMN $column $type;
+--rollback ALTER TABLE $table DROP COLUMN $column;
+EOF
     ;;
   *) usage ;;
 esac
 
-echo "Đã tạo $dir/changes/$id.yaml"
+echo "Đã tạo $file"

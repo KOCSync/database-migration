@@ -1,5 +1,5 @@
-# PR + main: lint changelog → chạy image thật với Postgres tạm, 2 lần liên tiếp
-# (lần 2 phải không lỗi và không đổi gì = precondition hoạt động đúng).
+# PR + main: lint changelog (SQL, bắt buộc --rollback) → chạy image thật với Postgres tạm:
+# update-testing-rollback (update → rollback → update), rồi update lần nữa phải không đổi gì.
 # main: build image → ghi migrationVersion vào application-workload → ArgoCD chạy Job.
 
 name: ci
@@ -26,7 +26,6 @@ jobs:
 
       - name: Lint changelog
         run: |
-          pip install -q pyyaml
           python scripts/lint.py
 
       - name: Build image
@@ -44,11 +43,13 @@ jobs:
               -c "CREATE DATABASE ${name}_ci OWNER ${name}_ci"
           done
 
-      - name: Migrate (run twice)
+      # Lần 1: update → rollback toàn bộ → update lại (kiểm --rollback chạy được).
+      # Lần 2: update thường, phải không lỗi và không đổi gì (precondition đúng).
+      - name: Migrate (rollback test + run twice)
         run: |
-          for i in 1 2; do
-            echo "::group::run $i"
-            docker run --rm --network host -e ENV=ci -e PGHOST=localhost \
+          for cmd in update-testing-rollback update; do
+            echo "::group::$cmd"
+            docker run --rm --network host -e ENV=ci -e PGHOST=localhost -e LIQUIBASE_COMMAND=$cmd \
               -v "$PWD/secrets:/secrets/db-passwords:ro" \
               database-migration:test
             echo "::endgroup::"
