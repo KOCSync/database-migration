@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_PASSWORD: postgres
         ports:
@@ -38,7 +38,7 @@ jobs:
           for dir in changelog/*/; do
             name=$(basename "$dir")
             echo "pw-$name" > "secrets/$name"
-            docker run --rm --network host -e PGPASSWORD=postgres postgres:17-alpine \
+            docker run --rm --network host -e PGPASSWORD=postgres postgres:18-alpine \
               psql -h localhost -U postgres -v ON_ERROR_STOP=1 \
               -c "CREATE ROLE ${name}_ci LOGIN PASSWORD 'pw-$name'" \
               -c "CREATE DATABASE ${name}_ci OWNER ${name}_ci"
