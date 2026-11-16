@@ -48,10 +48,10 @@ case "$kind" in
 $head
 
     <changeSet id="$id" author="$author">
-        <comment>TODO mô tả bảng $table</comment>
         <preConditions onFail="MARK_RAN">
             <not><tableExists tableName="$table"/></not>
         </preConditions>
+        <comment>TODO mô tả bảng $table</comment>
 
         <sql>
             CREATE TABLE $table (

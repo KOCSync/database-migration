@@ -33,6 +33,12 @@ def check_changeset(path, cs, seen_ids):
         errors.append(f"{where}: id trùng với {seen_ids[cs_id]}")
     seen_ids[cs_id] = path
 
+    # XSD của Liquibase: validCheckSum → preConditions → tagDatabase → comment → các change.
+    # Sai thứ tự thì Liquibase từ chối parse cả file ("Invalid content ... preConditions").
+    tags = [c.tag.split("}")[-1] for c in cs if isinstance(c.tag, str)]
+    if "preConditions" in tags and "comment" in tags and tags.index("preConditions") > tags.index("comment"):
+        errors.append(f"{where}: <preConditions> phải đứng TRƯỚC <comment> (XSD Liquibase)")
+
     rollback = cs.find("lb:rollback", NS)
     if rollback is None or (not text_of([rollback]).strip() and len(rollback) == 0):
         errors.append(f"{where}: thiếu <rollback>")
