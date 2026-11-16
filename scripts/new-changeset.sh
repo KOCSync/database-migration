@@ -9,9 +9,9 @@
 #
 # Quy ước SQL trong <sql>:
 #   - SQL thuần, KHÔNG bọc <![CDATA[ ]]>. Chỉ "<" và "&" phải viết &lt; / &amp; (hiếm khi cần trong DDL).
-#   - KHÔNG constraint: không PRIMARY KEY / FOREIGN KEY / CHECK / UNIQUE / DEFAULT. Tra cứu → CREATE INDEX thường.
+#   - KHÔNG constraint: không NOT NULL / PRIMARY KEY / FOREIGN KEY / CHECK / UNIQUE / DEFAULT. Tra cứu → CREATE INDEX thường.
 #   - Kiểu cột theo annotation của entity: String (kể cả enum lưu String) → varchar(<length>, mặc định 255),
-#     NOT NULL khi @Column(nullable = false), BigDecimal → numeric(38,2), Instant → timestamptz, LocalDate → date.
+#     BigDecimal → numeric(38,2), Instant → timestamptz, LocalDate → date, UUID → uuid.
 set -eu
 
 usage() { sed -n '4,5p' "$0" | sed 's/^# *//'; exit 1; }
@@ -55,11 +55,11 @@ $head
 
         <sql>
             CREATE TABLE $table (
-                id         uuid        NOT NULL,
+                id         uuid,
                 -- TODO cột nghiệp vụ (theo @Column của entity)
-                created_at timestamptz NOT NULL,
+                created_at timestamptz,
                 created_by uuid,
-                updated_at timestamptz NOT NULL,
+                updated_at timestamptz,
                 updated_by uuid
             );
             CREATE INDEX idx_${table}_id ON $table (id);
