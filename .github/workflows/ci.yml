@@ -1,6 +1,12 @@
-# PR + main: lint changelog (SQL, bắt buộc --rollback) → chạy image thật với Postgres tạm:
-# update-testing-rollback (update → rollback → update), rồi update lần nữa phải không đổi gì.
-# main: build image → ghi migrationVersion vào application-workload → ArgoCD chạy Job.
+# database-migration: nguồn schema (Liquibase XML) của mọi service.
+#
+# PR + main: lint changelog → chạy image thật với Postgres tạm:
+#   update-testing-rollback (update → rollback → update), rồi update lần nữa phải không đổi gì.
+# main: build + push ghcr.io/<owner>/database-migration:<sha> → ghi migrationVersion vào
+#       application-workload/env/dev/_database.yaml → ArgoCD chạy Job migrate (sau create-databases).
+#
+# Secret cần ở repo này: GITOPS_TOKEN (giống các service — fine-grained PAT, Contents: Read and write
+# trên application-workload).
 
 name: ci
 
@@ -8,6 +14,9 @@ on:
   push:
     branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -22,11 +31,11 @@ jobs:
         options: >-
           --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
+      # XML hợp lệ, id không trùng, có rollback + precondition, preConditions đứng trước comment
       - name: Lint changelog
-        run: |
-          python scripts/lint.py
+        run: python3 scripts/lint.py
 
       - name: Build image
         run: docker build -t database-migration:test .
@@ -43,7 +52,7 @@ jobs:
               -c "CREATE DATABASE ${name}_ci OWNER ${name}_ci"
           done
 
-      # Lần 1: update → rollback toàn bộ → update lại (kiểm --rollback chạy được).
+      # Lần 1: update → rollback toàn bộ → update lại (kiểm <rollback> chạy được).
       # Lần 2: update thường, phải không lỗi và không đổi gì (precondition đúng).
       - name: Migrate (rollback test + run twice)
         run: |
@@ -56,15 +65,82 @@ jobs:
           done
 
   deploy:
-    if: github.event_name == 'push'
+    name: Build image + deploy dev (GitOps bump)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
-    uses: VodyaSimp/application-workload/.github/workflows/build-and-deploy.yml@main
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    with:
-      service: database-migration
-      values_file: env/dev/_database.yaml
-      version_key: .migrationVersion
-    secrets:
-      WORKLOAD_DEPLOY_KEY: ${{ secrets.WORKLOAD_DEPLOY_KEY }}
+    concurrency:
+      group: database-migration-deploy-dev
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check GITOPS_TOKEN
+        env:
+          GITOPS_TOKEN: ${{ secrets.GITOPS_TOKEN }}
+        run: |
+          if [ -z "$GITOPS_TOKEN" ]; then
+            echo "::error::Secret GITOPS_TOKEN chưa được set trong repo ${GITHUB_REPOSITORY}"
+            exit 1
+          fi
+
+      - name: Resolve image
+        id: meta
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/database-migration:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.image }}
+          cache-from: type=gha,scope=database-migration
+          cache-to: type=gha,scope=database-migration,mode=max
+
+      - name: Checkout application-workload
+        uses: actions/checkout@v5
+        with:
+          repository: VodyaSimp/application-workload
+          ref: main
+          token: ${{ secrets.GITOPS_TOKEN }}
+          path: gitops
+
+      - name: Bump migrationVersion
+        working-directory: gitops
+        env:
+          TAG: ${{ github.sha }}
+          FILE: env/dev/_database.yaml
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git pull --rebase --quiet origin main
+            # Chỉ sửa đúng dòng migrationVersion để giữ nguyên comment/format
+            sed -i -E "s/^(migrationVersion:[[:space:]]*)(\"[^\"]*\"|[^[:space:]#]*)/\1\"${TAG}\"/" "$FILE"
+            grep -q "^migrationVersion:[[:space:]]*\"${TAG}\"" "$FILE" \
+              || { echo "::error::Không tìm thấy dòng 'migrationVersion:' trong $FILE"; exit 1; }
+            if git diff --quiet; then echo "migrationVersion đã là ${TAG}, bỏ qua."; exit 0; fi
+            git commit -qam "deploy(dev): database-migration ${TAG:0:7}" \
+                       -m "Source: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+            if git push -q origin HEAD:main; then
+              echo "### database-migration → dev: \`${FILE}\` migrationVersion = \`${TAG}\`" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Push bị từ chối (lần ${attempt}) — thử lại..."
+            git reset --hard --quiet origin/main
+            sleep $((attempt * 3))
+          done
+          echo "::error::Không push được sau 5 lần thử"
+          exit 1
