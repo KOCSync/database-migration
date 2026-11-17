@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261117000300-create-table-profile_review_kafka_inbox" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="profile_review_kafka_inbox"/></not>
+        </preConditions>
+        <comment>Inbox dedupe idempotent cho topic business.profile.reviewed (PK event_id).</comment>
+
+        <sql>
+            CREATE TABLE profile_review_kafka_inbox (
+                event_id        uuid PRIMARY KEY,
+                source_topic    varchar(200) NOT NULL,
+                source_partition integer NOT NULL,
+                source_offset   bigint NOT NULL,
+                processed_at    timestamp NOT NULL
+            );
+        </sql>
+
+        <rollback>
+            <sql>DROP TABLE profile_review_kafka_inbox;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

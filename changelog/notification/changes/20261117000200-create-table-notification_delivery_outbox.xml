@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261117000200-create-table-notification_delivery_outbox" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="notification_delivery_outbox"/></not>
+        </preConditions>
+        <comment>Outbox gửi kênh theo notification (PUSH/EMAIL): state machine PENDING → SENDING → SENT/FAILED/UNCERTAIN/SKIPPED; claim theo lease, tối đa max-attempts.</comment>
+
+        <sql>
+            CREATE TABLE notification_delivery_outbox (
+                delivery_id         uuid PRIMARY KEY,
+                notification_id     uuid NOT NULL,
+                channel             varchar(16) NOT NULL,
+                recipient           varchar(500) NOT NULL,
+                status              varchar(16) NOT NULL,
+                attempts            integer NOT NULL DEFAULT 0,
+                next_attempt_at     timestamp NOT NULL,
+                lease_until         timestamp,
+                provider_message_id varchar(500),
+                last_error          varchar(1000),
+                created_at          timestamp NOT NULL,
+                updated_at          timestamp NOT NULL,
+                sent_at             timestamp,
+                CONSTRAINT uk_notification_delivery_target UNIQUE (notification_id, channel, recipient)
+            );
+            CREATE INDEX idx_notification_delivery_pending
+                ON notification_delivery_outbox (status, next_attempt_at, lease_until);
+            CREATE INDEX idx_notification_delivery_notification
+                ON notification_delivery_outbox (notification_id);
+        </sql>
+
+        <rollback>
+            <sql>DROP TABLE notification_delivery_outbox;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
