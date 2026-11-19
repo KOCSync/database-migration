@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261119090000-create-table-kyc_verifications" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="kyc_verifications"/></not>
+        </preConditions>
+        <comment>Phiên KYC (Didit) của KOC — 1 phiên / KOC. document_hash = HMAC CCCD, không lưu plaintext.</comment>
+
+        <sql>
+            CREATE TABLE kyc_verifications (
+                id               uuid,
+                koc_id           uuid,
+                session_id       varchar(64),
+                status           varchar(255),
+                verification_url varchar(255),
+                expires_at       timestamp(6),
+                decision_summary text,
+                last_event_id    varchar(64),
+                document_hash    varchar(128),
+                face_reference   text,
+                created_at       timestamp(6),
+                created_by       uuid,
+                updated_at       timestamp(6),
+                updated_by       uuid
+            );
+            CREATE INDEX idx_kyc_verifications_id ON kyc_verifications (id);
+            CREATE INDEX idx_kyc_verifications_koc_id ON kyc_verifications (koc_id);
+            CREATE INDEX idx_kyc_verifications_session_id ON kyc_verifications (session_id);
+        </sql>
+
+        <rollback>
+            <sql>DROP TABLE kyc_verifications;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

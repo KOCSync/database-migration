@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261119090100-create-table-kyc_audit_log" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="kyc_audit_log"/></not>
+        </preConditions>
+        <comment>Nhật ký append-only của kyc-service.</comment>
+
+        <sql>
+            CREATE TABLE kyc_audit_log (
+                id              uuid,
+                session_id      varchar(64),
+                event_id        varchar(64),
+                event_type      varchar(255),
+                status_from     varchar(255),
+                status_to       varchar(255),
+                actor_id        uuid,
+                payload_summary text,
+                occurred_at     timestamp(6),
+                created_at      timestamp(6),
+                created_by      uuid,
+                updated_at      timestamp(6),
+                updated_by      uuid
+            );
+            CREATE INDEX idx_kyc_audit_log_id ON kyc_audit_log (id);
+            CREATE INDEX idx_kyc_audit_log_session_id ON kyc_audit_log (session_id);
+        </sql>
+
+        <rollback>
+            <sql>DROP TABLE kyc_audit_log;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
