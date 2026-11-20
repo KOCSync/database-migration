@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <!--
+        FR-01: thêm cột target_platforms lưu danh sách nền tảng mục tiêu (comma-separated).
+        Dùng với campaign-service changeset tương ứng.
+    -->
+    <changeSet id="20261121000000-1" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="campaigns" columnName="target_platforms"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="campaigns">
+            <column name="target_platforms" type="varchar(255)"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>
