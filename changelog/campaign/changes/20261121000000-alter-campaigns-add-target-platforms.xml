@@ -18,5 +18,8 @@
         <addColumn tableName="campaigns">
             <column name="target_platforms" type="varchar(255)"/>
         </addColumn>
+        <rollback>
+            <dropColumn tableName="campaigns" columnName="target_platforms"/>
+        </rollback>
     </changeSet>
 </databaseChangeLog>
