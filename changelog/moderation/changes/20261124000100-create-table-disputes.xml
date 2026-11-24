@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261124000100-create-table-disputes" author="moderation-service">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="disputes"/></not>
+        </preConditions>
+        <comment>Khiếu nại (content/payment/sample) workflow open→in_review→closed.</comment>
+
+        <sql>
+            CREATE TABLE disputes (
+                id            uuid PRIMARY KEY,
+                campaign_id   uuid NOT NULL,
+                task_id       uuid,
+                raised_by_id  uuid NOT NULL,
+                moderator_id  uuid,
+                category      varchar(20) NOT NULL,
+                description   text NOT NULL,
+                status        varchar(20) NOT NULL DEFAULT 'open',
+                decision      varchar(20),
+                resolution    text,
+                created_at    timestamp NOT NULL,
+                resolved_at   timestamp
+            );
+        </sql>
+
+        <sql>
+            ALTER TABLE disputes
+            ADD CONSTRAINT ck_disputes_category
+            CHECK (category IN ('content', 'payment', 'sample'));
+        </sql>
+
+        <sql>
+            ALTER TABLE disputes
+            ADD CONSTRAINT ck_disputes_status
+            CHECK (status IN ('open', 'in_review', 'closed'));
+        </sql>
+
+        <sql>
+            ALTER TABLE disputes
+            ADD CONSTRAINT ck_disputes_decision
+            CHECK (decision IS NULL OR decision IN ('accepted', 'rejected', 'adjusted'));
+        </sql>
+
+        <sql>
+            CREATE INDEX idx_disputes_status_created ON disputes (status, created_at);
+            CREATE INDEX idx_disputes_raised_by ON disputes (raised_by_id);
+            CREATE INDEX idx_disputes_moderator ON disputes (moderator_id);
+        </sql>
+
+        <rollback>
+            <sql>DROP TABLE disputes;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

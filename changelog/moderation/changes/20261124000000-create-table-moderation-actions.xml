@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261124000000-create-table-moderation-actions" author="moderation-service">
+        <preConditions onFail="MARK_RAN">
+            <not><tableExists tableName="moderation_actions"/></not>
+        </preConditions>
+        <comment>Lịch sử hành động kiểm duyệt (cảnh cáo, tạm khoá, cấm).</comment>
+
+        <sql>
+            CREATE TABLE moderation_actions (
+                id            uuid PRIMARY KEY,
+                target_type   varchar(20) NOT NULL,
+                target_id     uuid NOT NULL,
+                action        varchar(20) NOT NULL,
+                reason        text NOT NULL,
+                moderator_id  uuid NOT NULL,
+                created_at    timestamp NOT NULL
+            );
+        </sql>
+
+        <sql>
+            ALTER TABLE moderation_actions
+            ADD CONSTRAINT ck_moderation_actions_target_type
+            CHECK (target_type IN ('BUSINESS', 'KOC'));
+        </sql>
+
+        <sql>
+            ALTER TABLE moderation_actions
+            ADD CONSTRAINT ck_moderation_actions_action
+            CHECK (action IN ('WARNING', 'SUSPENSION', 'BAN'));
+        </sql>
+
+        <sql>
+            CREATE INDEX idx_moderation_actions_target
+            ON moderation_actions (target_type, target_id, created_at);
+        </sql>
+
+        <rollback>
+            <sql>DROP TABLE moderation_actions;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
