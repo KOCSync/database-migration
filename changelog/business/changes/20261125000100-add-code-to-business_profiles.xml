@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261125000100-add-code-to-business_profiles" author="business-service">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="business_profiles" columnName="code"/></not>
+        </preConditions>
+        <comment>Thêm mã code unique (BSN + 6 số) cho Business profile.</comment>
+
+        <sql>
+            ALTER TABLE business_profiles ADD COLUMN code VARCHAR(9);
+        </sql>
+
+        <sql>
+            UPDATE business_profiles SET code = 'BSN' || lpad((row_number() OVER (ORDER BY created_at))::text, 6, '0')
+            WHERE code IS NULL;
+        </sql>
+
+        <sql>
+            ALTER TABLE business_profiles ALTER COLUMN code SET NOT NULL;
+        </sql>
+
+        <sql>
+            CREATE UNIQUE INDEX uk_business_profiles_code ON business_profiles (code);
+        </sql>
+
+        <rollback>
+            <sql>ALTER TABLE business_profiles DROP COLUMN code;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
