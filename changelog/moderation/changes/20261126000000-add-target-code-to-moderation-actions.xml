@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261126000000-add-target-code-to-moderation-actions" author="moderation-service">
+        <preConditions onFail="MARK_RAN">
+            <not><columnExists tableName="moderation_actions" columnName="target_code"/></not>
+        </preConditions>
+        <comment>Them cot target_code (KOCxxxx/BSNxxxx) — hien thi ma thay UUID trong lich su xu ly.</comment>
+
+        <sql>
+            ALTER TABLE moderation_actions ADD COLUMN target_code VARCHAR(20);
+        </sql>
+
+        <rollback>
+            <sql>ALTER TABLE moderation_actions DROP COLUMN target_code;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
