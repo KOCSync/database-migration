@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261128000100-fix-dispute-constraints-uppercase" author="moderation-service">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="disputes"/>
+        </preConditions>
+        <comment>Sua ca 3 CHECK constraint category/status/decision tu lowercase sang UPPERCASE de khop Java enum.</comment>
+
+        <sql>ALTER TABLE disputes DROP CONSTRAINT IF EXISTS ck_disputes_category;</sql>
+        <sql>ALTER TABLE disputes DROP CONSTRAINT IF EXISTS ck_disputes_status;</sql>
+        <sql>ALTER TABLE disputes DROP CONSTRAINT IF EXISTS ck_disputes_decision;</sql>
+
+        <sql>
+            ALTER TABLE disputes ADD CONSTRAINT ck_disputes_category
+            CHECK (category IN ('CONTENT', 'PAYMENT', 'SAMPLE'));
+        </sql>
+        <sql>
+            ALTER TABLE disputes ADD CONSTRAINT ck_disputes_status
+            CHECK (status IN ('OPEN', 'IN_REVIEW', 'CLOSED'));
+        </sql>
+        <sql>
+            ALTER TABLE disputes ADD CONSTRAINT ck_disputes_decision
+            CHECK (decision IS NULL OR decision IN ('ACCEPTED', 'REJECTED', 'ADJUSTED'));
+        </sql>
+
+        <sql>UPDATE disputes SET status = UPPER(status), category = UPPER(category), decision = UPPER(decision) WHERE true;</sql>
+
+        <rollback>
+            <sql>ALTER TABLE disputes DROP CONSTRAINT IF EXISTS ck_disputes_category;</sql>
+            <sql>ALTER TABLE disputes DROP CONSTRAINT IF EXISTS ck_disputes_status;</sql>
+            <sql>ALTER TABLE disputes DROP CONSTRAINT IF EXISTS ck_disputes_decision;</sql>
+            <sql>ALTER TABLE disputes ADD CONSTRAINT ck_disputes_category CHECK (category IN ('content', 'payment', 'sample'));</sql>
+            <sql>ALTER TABLE disputes ADD CONSTRAINT ck_disputes_status CHECK (status IN ('open', 'in_review', 'closed'));</sql>
+            <sql>ALTER TABLE disputes ADD CONSTRAINT ck_disputes_decision CHECK (decision IS NULL OR decision IN ('accepted', 'rejected', 'adjusted'));</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
