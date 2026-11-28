@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261128000000-add-offered-fee-to-invitations" author="PhamPhucThien">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="invitations"/>
+            <not><columnExists tableName="invitations" columnName="offered_fee"/></not>
+        </preConditions>
+        <comment>Thêm thù lao đề xuất khi BUSINESS mời KOC (thương lượng sau).</comment>
+        <sql>
+            ALTER TABLE invitations ADD COLUMN offered_fee bigint NOT NULL DEFAULT 0;
+        </sql>
+        <rollback>
+            <sql>ALTER TABLE invitations DROP COLUMN offered_fee;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
