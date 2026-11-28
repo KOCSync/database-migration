@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+            https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261128000000-fix-dispute-category-check-uppercase" author="moderation-service">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="disputes"/>
+        </preConditions>
+        <comment>Sua CHECK constraint ck_disputes_category tu lowercase sang UPPERCASE de khop Java enum DisputeCategory (CONTENT/PAYMENT/SAMPLE).</comment>
+
+        <sql>
+            ALTER TABLE disputes DROP CONSTRAINT IF EXISTS ck_disputes_category;
+        </sql>
+
+        <sql>
+            ALTER TABLE disputes ADD CONSTRAINT ck_disputes_category
+            CHECK (category IN ('CONTENT', 'PAYMENT', 'SAMPLE'));
+        </sql>
+
+        <sql>
+            UPDATE disputes SET category = UPPER(category) WHERE category IS NOT NULL;
+        </sql>
+
+        <rollback>
+            <sql>ALTER TABLE disputes DROP CONSTRAINT IF EXISTS ck_disputes_category;</sql>
+            <sql>ALTER TABLE disputes ADD CONSTRAINT ck_disputes_category
+            CHECK (category IN ('content', 'payment', 'sample'));</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
