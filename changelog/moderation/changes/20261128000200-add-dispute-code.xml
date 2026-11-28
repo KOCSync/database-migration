@@ -26,5 +26,8 @@
                 ADD CONSTRAINT uq_disputes_code UNIQUE (code);
             ALTER SEQUENCE dispute_code_seq OWNED BY disputes.code;
         </sql>
+        <rollback>
+            <sql>ALTER TABLE disputes DROP COLUMN code;</sql>
+        </rollback>
     </changeSet>
 </databaseChangeLog>
