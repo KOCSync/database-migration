@@ -18,4 +18,5 @@
             <sql>ALTER TABLE invitations DROP COLUMN offered_fee;</sql>
         </rollback>
     </changeSet>
+
 </databaseChangeLog>
